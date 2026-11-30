@@ -23,6 +23,8 @@ export function GeminiQuota({ initial }: { initial: TtsQuotaResponse | null }) {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
+      // Each refresh reads Redis: skip it while the tab is in the background.
+      if (document.visibilityState === "hidden") return;
       try {
         const res = await fetch("/api/tts/quota", { cache: "no-store" });
         if (!res.ok) return;
@@ -33,12 +35,14 @@ export function GeminiQuota({ initial }: { initial: TtsQuotaResponse | null }) {
       }
     };
     void load();
-    const id = setInterval(load, 20000);
+    const id = setInterval(load, 60000);
     window.addEventListener(GEMINI_KEY_CHANGED, load);
+    document.addEventListener("visibilitychange", load);
     return () => {
       cancelled = true;
       clearInterval(id);
       window.removeEventListener(GEMINI_KEY_CHANGED, load);
+      document.removeEventListener("visibilitychange", load);
     };
   }, []);
 

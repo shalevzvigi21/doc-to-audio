@@ -184,9 +184,13 @@ export function startConversionWorker(): Worker<ConversionJobData> {
     // OCR/ffmpeg work can starve the event loop for tens of seconds. A short lock
     // made BullMQ think the job stalled and re-run it while the first run was
     // still calling Gemini, double-spending the daily quota.
-    stalledInterval: 60_000,
+    stalledInterval: 300_000, // was 60 s; a stalled-job sweep is several Redis commands
     lockDuration: 300_000,    // lock expires after 5 min if the worker really dies
     lockRenewTime: 30_000,
+    // Idle polling is what burns Upstash's command quota: with nothing queued the worker re-asks Redis
+    // every `drainDelay` seconds, around the clock (the keep-alive ping means this server never sleeps).
+    // BullMQ wakes the worker instantly when a job is added, so a longer wait does not delay conversions.
+    drainDelay: Math.max(5, Number(process.env.WORKER_DRAIN_DELAY ?? 30)),
   });
 
   worker.on("completed", (job) => {
